@@ -1,0 +1,13 @@
+stimulus,new_old,classification,confidence,correct_category,is_actually_old,raw_response
+16,old,B,3,B,True,old B 3
+13,new,A,2,,False,new A 2
+6,old,A,3,A,True,old A 3
+9,old,B,3,A,True,old B 3
+5,new,A,2,,False,new A 2
+14,old,B,3,,False,old B 3
+8,new,A,2,,False,new A 2
+3,new,A,1,,False,new A 1
+15,old,B,3,B,True,old B 3
+10,old,B,3,B,True,old B 3
+7,old,B,3,A,True,old B 3
+4,old,A,3,,False,old A 3

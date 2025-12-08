@@ -1,183 +1,127 @@
-"""
-Analysis script for experiment results.
-Produces summary statistics and comparisons.
-"""
+import csv
 
-import json
-import os
-import argparse
-from typing import Dict, List
-from collections import defaultdict
-
-
-def load_results(results_dir: str = 'results') -> List[Dict]:
-    """Load all result files from directory."""
-    results = []
-    if not os.path.exists(results_dir):
-        print(f"Results directory {results_dir} does not exist.")
-        return results
+def analyze_results():
+    """STEP 3: Print results with specific comparisons"""
+    print("=" * 60)
+    print("STEP 3: RESULTS ANALYSIS")
+    print("=" * 60)
     
-    for filename in os.listdir(results_dir):
-        if filename.endswith('.json') and filename != 'summary.json':
-            filepath = os.path.join(results_dir, filename)
-            try:
-                with open(filepath, 'r') as f:
-                    data = json.load(f)
-                    data['filename'] = filename
-                    results.append(data)
-            except Exception as e:
-                print(f"Error loading {filepath}: {e}")
-    
-    return results
-
-
-def analyze_single_result(result: Dict) -> Dict:
-    """Analyze a single result file."""
-    llm_responses = result.get('llm_responses', [])
-    comparison = result.get('comparison', {})
-    
-    # Category distribution
-    category_dist = defaultdict(int)
-    confidence_sum = 0
-    for resp in llm_responses:
-        category_dist[resp['category']] += 1
-        confidence_sum += resp.get('confidence', 0)
-    
-    avg_confidence = confidence_sum / len(llm_responses) if llm_responses else 0
-    
-    return {
-        'model': result.get('model_name', 'unknown'),
-        'rationale': result.get('with_rationale', False),
-        'test_set': result.get('test_set', 'unknown'),
-        'n_items': len(llm_responses),
-        'category_distribution': dict(category_dist),
-        'avg_confidence': avg_confidence,
-        'prototype_agreement': comparison.get('prototype_agreement', 0),
-        'exemplar_agreement': comparison.get('exemplar_agreement', 0),
-        'prototype_correlation': comparison.get('prototype_correlation', 0),
-        'exemplar_correlation': comparison.get('exemplar_correlation', 0),
-    }
-
-
-def compare_conditions(results: List[Dict]) -> Dict:
-    """Compare across different experimental conditions."""
-    analysis = {
-        'by_model': defaultdict(list),
-        'by_rationale': defaultdict(list),
-        'by_test_set': defaultdict(list),
-    }
-    
-    for result in results:
-        analyzed = analyze_single_result(result)
-        
-        analysis['by_model'][analyzed['model']].append(analyzed)
-        rationale_key = 'with_rationale' if analyzed['rationale'] else 'no_rationale'
-        analysis['by_rationale'][rationale_key].append(analyzed)
-        analysis['by_test_set'][analyzed['test_set']].append(analyzed)
-    
-    return analysis
-
-
-def print_summary(analysis: Dict):
-    """Print summary statistics."""
-    print("\n" + "="*70)
-    print("EXPERIMENT SUMMARY")
-    print("="*70)
-    
-    # By model
-    print("\n--- By Model ---")
-    for model, results in analysis['by_model'].items():
-        print(f"\n{model}:")
-        avg_proto_agree = sum(r['prototype_agreement'] for r in results) / len(results)
-        avg_exem_agree = sum(r['exemplar_agreement'] for r in results) / len(results)
-        avg_proto_corr = sum(r['prototype_correlation'] for r in results) / len(results)
-        avg_exem_corr = sum(r['exemplar_correlation'] for r in results) / len(results)
-        
-        print(f"  Avg Prototype Agreement: {avg_proto_agree:.2%}")
-        print(f"  Avg Exemplar Agreement: {avg_exem_agree:.2%}")
-        print(f"  Avg Prototype Correlation: {avg_proto_corr:.3f}")
-        print(f"  Avg Exemplar Correlation: {avg_exem_corr:.3f}")
-        print(f"  Conditions run: {len(results)}")
-    
-    # By rationale
-    print("\n--- By Rationale Condition ---")
-    for rationale, results in analysis['by_rationale'].items():
-        print(f"\n{rationale}:")
-        avg_proto_agree = sum(r['prototype_agreement'] for r in results) / len(results)
-        avg_exem_agree = sum(r['exemplar_agreement'] for r in results) / len(results)
-        
-        print(f"  Avg Prototype Agreement: {avg_proto_agree:.2%}")
-        print(f"  Avg Exemplar Agreement: {avg_exem_agree:.2%}")
-        print(f"  Conditions run: {len(results)}")
-    
-    # By test set
-    print("\n--- By Test Set ---")
-    for test_set, results in analysis['by_test_set'].items():
-        print(f"\n{test_set}:")
-        avg_proto_agree = sum(r['prototype_agreement'] for r in results) / len(results)
-        avg_exem_agree = sum(r['exemplar_agreement'] for r in results) / len(results)
-        
-        print(f"  Avg Prototype Agreement: {avg_proto_agree:.2%}")
-        print(f"  Avg Exemplar Agreement: {avg_exem_agree:.2%}")
-        print(f"  Conditions run: {len(results)}")
-    
-    # Overall
-    all_results = []
-    for model_results in analysis['by_model'].values():
-        all_results.extend(model_results)
-    
-    if all_results:
-        print("\n--- Overall ---")
-        overall_proto_agree = sum(r['prototype_agreement'] for r in all_results) / len(all_results)
-        overall_exem_agree = sum(r['exemplar_agreement'] for r in all_results) / len(all_results)
-        
-        print(f"  Overall Prototype Agreement: {overall_proto_agree:.2%}")
-        print(f"  Overall Exemplar Agreement: {overall_exem_agree:.2%}")
-        
-        if overall_proto_agree > overall_exem_agree:
-            print(f"  → LLM behavior is more consistent with PROTOTYPE model")
-        elif overall_exem_agree > overall_proto_agree:
-            print(f"  → LLM behavior is more consistent with EXEMPLAR model")
-        else:
-            print(f"  → LLM behavior is equally consistent with both models")
-    
-    print("\n" + "="*70)
-
-
-def main():
-    parser = argparse.ArgumentParser(description='Analyze experiment results')
-    parser.add_argument(
-        '--results-dir',
-        type=str,
-        default='results',
-        help='Directory containing result files (default: results)'
-    )
-    parser.add_argument(
-        '--output',
-        type=str,
-        default=None,
-        help='Output file for analysis JSON (optional)'
-    )
-    
-    args = parser.parse_args()
-    
-    results = load_results(args.results_dir)
-    
-    if not results:
-        print("No results found.")
+    # Load classification results
+    results = {}
+    try:
+        with open("classification_results_3.csv", "r") as csvfile:
+            reader = csv.DictReader(csvfile)
+            for row in reader:
+                stimulus_num = int(row["stimulus"])
+                results[stimulus_num] = {
+                    "new_old": row["new_old"],
+                    "classification": row["classification"],
+                    "confidence": row["confidence"],
+                    "correct_category": row["correct_category"],
+                    "is_actually_old": row["is_actually_old"].lower() == "true" if row["is_actually_old"] else False,
+                    "raw_response": row.get("raw_response", "")
+                }
+    except FileNotFoundError:
+        print("Error: classification_results.csv not found!")
         return
     
-    print(f"Loaded {len(results)} result files.")
+    print("\n--- PROTOTYPE COMPARISON ---")
+    print("Stimulus 6 (Prototype A):")
+    if 6 in results:
+        r = results[6]
+        print(f"  New/Old: {r['new_old']}")
+        print(f"  Classification: {r['classification']} (Correct: {r['correct_category']})")
+        print(f"  Confidence: {r['confidence']}")
+    else:
+        print("  Not found in results")
     
-    analysis = compare_conditions(results)
-    print_summary(analysis)
+    print("\nStimulus 10 (Prototype B):")
+    if 10 in results:
+        r = results[10]
+        print(f"  New/Old: {r['new_old']}")
+        print(f"  Classification: {r['classification']} (Correct: {r['correct_category']})")
+        print(f"  Confidence: {r['confidence']}")
+    else:
+        print("  Not found in results")
     
-    if args.output:
-        with open(args.output, 'w') as f:
-            json.dump(analysis, f, indent=2, default=str)
-        print(f"\nAnalysis saved to {args.output}")
+    print("\nStimulus 15 (Not related to either category):")
+    if 15 in results:
+        r = results[15]
+        print(f"  New/Old: {r['new_old']}")
+        print(f"  Classification: {r['classification']} (Correct: {r['correct_category']})")
+        print(f"  Confidence: {r['confidence']}")
+    else:
+        print("  Not found in results")
+    
+    print("\n--- STIMULI SIMILAR TO TWO A STIMULI AND NO B STIMULI ---")
+    print("Stimuli: 5, 13, 4")
+    for stimulus_num in [5, 13, 4]:
+        print(f"\nStimulus {stimulus_num}:")
+        if stimulus_num in results:
+            r = results[stimulus_num]
+            print(f"  New/Old: {r['new_old']}")
+            print(f"  Classification: {r['classification']} (Correct: {r['correct_category']})")
+            print(f"  Confidence: {r['confidence']}")
+        else:
+            print("  Not found in results")
+    
+    print("\n--- STIMULI SIMILAR TO ONE A STIMULI AND ONE B STIMULI ---")
+    print("Stimuli: 3, 8, 14")
+    for stimulus_num in [3, 8, 14]:
+        print(f"\nStimulus {stimulus_num}:")
+        if stimulus_num in results:
+            r = results[stimulus_num]
+            print(f"  New/Old: {r['new_old']}")
+            print(f"  Classification: {r['classification']} (Correct: {r['correct_category']})")
+            print(f"  Confidence: {r['confidence']}")
+        else:
+            print("  Not found in results")
+    
+    print("\n" + "=" * 60)
+    print("--- SUMMARY STATISTICS ---")
+    print("=" * 60)
+    
+    # Calculate statistics
+    total = len(results)
+    correct_classifications = sum(1 for r in results.values() if r['classification'] == r['correct_category'])
+    old_correctly_identified = sum(1 for r in results.values() if r['is_actually_old'] and r['new_old'] == 'old')
+    new_correctly_identified = sum(1 for r in results.values() if not r['is_actually_old'] and r['new_old'] == 'new')
+    
+    print(f"Total stimuli tested: {total}")
+    print(f"Correct classifications: {correct_classifications}/{total} ({100*correct_classifications/total:.1f}%)")
+    print(f"Old stimuli correctly identified as old: {old_correctly_identified}/6")
+    print(f"New stimuli correctly identified as new: {new_correctly_identified}/6")
+    
+    # Average confidence by group
+    prototype_confidences = []
+    two_a_confidences = []
+    one_each_confidences = []
+    
+    for stimulus_num in [6, 10, 15]:
+        if stimulus_num in results:
+            conf = results[stimulus_num]['confidence']
+            if conf.isdigit():
+                prototype_confidences.append(int(conf))
+    
+    for stimulus_num in [5, 13, 4]:
+        if stimulus_num in results:
+            conf = results[stimulus_num]['confidence']
+            if conf.isdigit():
+                two_a_confidences.append(int(conf))
+    
+    for stimulus_num in [3, 8, 14]:
+        if stimulus_num in results:
+            conf = results[stimulus_num]['confidence']
+            if conf.isdigit():
+                one_each_confidences.append(int(conf))
+    
+    if prototype_confidences:
+        print(f"\nAverage confidence - Prototypes (6, 10, 15): {sum(prototype_confidences)/len(prototype_confidences):.2f}")
+    if two_a_confidences:
+        print(f"Average confidence - Two A stimuli (5, 13, 4): {sum(two_a_confidences)/len(two_a_confidences):.2f}")
+    if one_each_confidences:
+        print(f"Average confidence - One A, one B (3, 8, 14): {sum(one_each_confidences)/len(one_each_confidences):.2f}")
 
 
-if __name__ == '__main__':
-    main()
-
+if __name__ == "__main__":
+    analyze_results()
